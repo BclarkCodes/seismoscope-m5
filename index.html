@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SeismoScope M5+ · Global Regional Earthquake Expectation Observatory</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+  <link rel="stylesheet" href="./css/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-mark">🌋</div>
+        <div>
+          <h1>SeismoScope M5+</h1>
+          <div class="brand-sub">USGS 1950–2026 Regional Earthquake Magnitude Observatory &middot; by Brian Clark (<span class="mono">@BclarkCodes</span>)</div>
+        </div>
+      </div>
+      <div class="nav-actions">
+        <a class="pill-link" href="#model-card">Model Card &amp; Diagnostics</a>
+        <a class="pill-link" href="https://github.com/BclarkCodes/seismoscope-m5" target="_blank" rel="noopener">GitHub Repo</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="kpi-strip">
+      <div class="kpi-chip">
+        <div class="kpi-k">Training Set (Pre-2015)</div>
+        <div class="kpi-v tabular">75,075 events</div>
+      </div>
+      <div class="kpi-chip">
+        <div class="kpi-k">Held-Out Test (2015–2026)</div>
+        <div class="kpi-v tabular">18,890 events</div>
+      </div>
+      <div class="kpi-chip">
+        <div class="kpi-k">Active 5° Seismic Cells</div>
+        <div class="kpi-v tabular">598 regions</div>
+      </div>
+      <div class="kpi-chip">
+        <div class="kpi-k">Test RMSE (vs 0.410 Baseline)</div>
+        <div class="kpi-v tabular" style="color: var(--green);">0.401 <span style="font-size:0.75rem; color:var(--muted);">MAE 0.290</span></div>
+      </div>
+      <div class="kpi-chip">
+        <div class="kpi-k">Explained Variance (R²)</div>
+        <div class="kpi-v tabular" style="color: var(--amber);">0.009 <span style="font-size:0.74rem; color:var(--muted);">Regional Baseline</span></div>
+      </div>
+    </section>
+
+    <section class="main-grid">
+      <div class="card">
+        <div class="card-hdr">
+          <div>
+            <h2 class="card-title">Interactive 5° Global Seismic Grid</h2>
+            <div class="card-sub">Click anywhere on Earth (or any live cyan USGS quake) to inspect regional magnitude expectations.</div>
+          </div>
+        </div>
+        <div id="seismicMap"></div>
+        <div class="map-legend">
+          <div class="legend-scale">
+            <span>Grid Cells:</span>
+            <span class="swatch" style="background:#38bdf8;"></span><span>&lt;5.25</span>
+            <span class="swatch" style="background:#14b8a6;"></span><span>5.25–5.40</span>
+            <span class="swatch" style="background:#f59e0b;"></span><span>5.40–5.55</span>
+            <span class="swatch" style="background:#f97316;"></span><span>5.55+</span>
+            <span class="swatch" style="background:#ef4444;"></span><span>M8.0+ History</span>
+          </div>
+          <div><span class="swatch" style="background:#38bdf8; border-radius:99px;"></span> Live USGS M5.0+ Feed</div>
+        </div>
+
+        <div class="depth-svg-wrap">
+          <div class="card-hdr" style="margin-bottom:4px;">
+            <h3 class="card-title" style="font-size:0.86rem;">Depth Sensitivity Curve (0–700 km)</h3>
+            <span class="card-sub mono">−0.01271 · log1p(depth)</span>
+          </div>
+          <svg id="depthCurveSvg" viewBox="0 0 520 135" width="100%" height="135" style="background:#080d18; border:1px solid var(--border); border-radius:8px;"></svg>
+        </div>
+      </div>
+
+      <div style="display:flex; flex-direction:column; gap:16px;">
+        <div class="card">
+          <div class="card-hdr">
+            <h2 class="card-title">Regional Magnitude Estimator</h2>
+          </div>
+
+          <div class="presets" id="presetButtons"></div>
+
+          <div class="input-row">
+            <div class="field">
+              <label for="inLat">Latitude (°)</label>
+              <input id="inLat" type="number" step="0.01" min="-90" max="90" value="38.3" />
+            </div>
+            <div class="field">
+              <label for="inLon">Longitude (°)</label>
+              <input id="inLon" type="number" step="0.01" min="-180" max="180" value="142.4" />
+            </div>
+            <div class="field">
+              <label for="inDepth">Depth (km)</label>
+              <input id="inDepth" type="number" step="0.5" min="0" max="700" value="29" />
+            </div>
+          </div>
+
+          <div class="slider-wrap">
+            <input id="inDepthSlider" type="range" min="0" max="700" step="1" value="29" />
+          </div>
+
+          <div id="inputError" class="error-box"></div>
+
+          <div class="readout-box">
+            <div class="mag-hero">
+              <div>
+                <div style="font-size:0.72rem; color:var(--muted); text-transform:uppercase; font-weight:700;">Expected Next M5+ Magnitude</div>
+                <div id="outMag" class="mag-val tabular">M 5.32</div>
+              </div>
+              <span id="outCell" class="cell-badge mono">Cell [35°, 40°) × [140°, 145°)</span>
+            </div>
+
+            <div class="stats-mini">
+              <div>
+                <div class="stat-m-k">Region Events</div>
+                <div id="outEvents" class="stat-m-v tabular">2,062</div>
+              </div>
+              <div>
+                <div class="stat-m-k">Historical Max</div>
+                <div id="outMaxMag" class="stat-m-v tabular" style="color:#f87171;">M 9.1</div>
+              </div>
+              <div>
+                <div class="stat-m-k">M7+ Share</div>
+                <div id="outM7Share" class="stat-m-v tabular">1.3%</div>
+              </div>
+            </div>
+
+            <div id="outObservedCompare" class="note-box" style="display:none; border-left:3px solid #38bdf8;"></div>
+            <div id="outNote" class="note-box">Expected magnitude of the next M5+ quake in this 5-degree region.</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-hdr">
+            <div>
+              <h2 class="card-title">Live USGS M5.0+ Comparison</h2>
+              <div id="usgsFeedStatus" class="card-sub">Loading feed...</div>
+            </div>
+            <button id="btnRefreshUsgs" type="button" class="pill-link">↻ Refresh</button>
+          </div>
+          <div id="usgsFeedList" class="usgs-list"></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="model-card" class="card model-card-section">
+      <div class="card-hdr">
+        <div>
+          <h2 class="card-title">Model Card &amp; Scientific Transparency</h2>
+          <div class="card-sub">Leak-free temporal validation (1950–2014 train → 2015–2026 test) from USGS M5.0+ catalog (<span class="mono">93,965</span> cleaned events).</div>
+        </div>
+        <span class="cell-badge">Client-Side Exact Inference (Matches R <span class="mono">earthquake_model.rds</span>)</span>
+      </div>
+
+      <p style="font-size:0.86rem; color:#cbd5e1; margin:6px 0 10px;">
+        <strong>Formula:</strong> <code class="mono">lm(mag ~ log1p(prior_n) + prior_mean + prior_max + log1p(prior_major) + log1p(depth))</code>.
+        For every earthquake, features are computed strictly from earlier events in the same 5-degree grid cell so zero future information leaks into training.
+        Because individual earthquake magnitudes are inherently stochastic (<strong>R² = 0.009</strong>, RMSE <strong>0.401</strong> vs. <strong>0.410</strong> baseline), this model estimates a <strong>regional statistical expectation</strong> rather than predicting a specific future earthquake.
+      </p>
+
+      <div style="overflow-x:auto;">
+        <table class="coef-table">
+          <thead>
+            <tr>
+              <th>Term</th>
+              <th class="num">Estimate</th>
+              <th class="num">Std. Error</th>
+              <th class="num">t value</th>
+              <th class="num">Pr(&gt;|t|)</th>
+            </tr>
+          </thead>
+          <tbody id="coefTableBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <footer class="footer">
+      SeismoScope M5+ · Built by Brian Clark (<a href="https://github.com/BclarkCodes" target="_blank" rel="noopener">@BclarkCodes</a>) · Data: USGS ComCat M5.0+ Catalog (1827–2026) · MIT License
+    </footer>
+  </main>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>
