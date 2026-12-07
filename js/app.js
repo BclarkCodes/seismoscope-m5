@@ -1,4 +1,4 @@
-import { buildRegionIndex, findNearestActiveRegion, predictMagnitude } from './predictor.js';
+import { buildRegionIndex, findNearestActiveRegion, predictMagnitude } from './predictor.js?v=2';
 
 const PRESETS = [
   { id: 'tohoku', label: 'Tohoku, Japan', lat: 38.3, lon: 142.4, depth: 29 },
@@ -232,7 +232,7 @@ async function renderAreaReport(lat, lon, res) {
     if (nearest) {
       const nr = nearest.region;
       const np = predictMagnitude(bundle, nearest.centerLat, nearest.centerLon, res.depth_used_km, regionIndex);
-      nearestHtml = `<div><strong>Nearest Active M5+ Cell:</strong> ${nearest.distanceKm.toLocaleString()} km away (Cell <span class="mono">${esc(nr.cell)}</span>, ${nr.n.toLocaleString()} events, Max M${nr.max_mag.toFixed(1)}, Expected <strong>M ${np.predicted_magnitude.toFixed(2)}</strong>)</div>`;
+      nearestHtml = `<div><strong>Nearest Active M5+ Cell:</strong> ${nearest.distanceKm.toLocaleString()} km away (Cell <span class="mono">[${nr.lat_min}°, ${nr.lat_min + 5}°) × [${nr.lon_min}°, ${nr.lon_min + 5}°)</span>, ${nr.n.toLocaleString()} events, Max M${nr.max_mag.toFixed(1)}, Expected <strong>M ${np.predicted_magnitude.toFixed(2)}</strong>)</div>`;
     }
   }
 
