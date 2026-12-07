@@ -30,6 +30,7 @@ lm(mag ~ log1p(prior_n) + prior_mean + prior_max + log1p(prior_major) + log1p(de
 
 ## Features
 
+- **Area / City Lookup & Local Seismic Report:** Enter any city, state, or ZIP code (e.g. `Vicksburg, MS`, `Seattle, WA`, `Tokyo`) or click **Near Me** to jump to your area, compute the next expected M5+ magnitude, locate the nearest active 5-degree M5+ zone if your local cell has `<5` historical events, and view recent M2.5+ USGS earthquakes within 500 km.
 - **Click-Anywhere Global 5° Grid Map (Leaflet):** Inspect any of the 598 active seismic cells or click anywhere on Earth.
 - **Depth Sensitivity Curve (0–700 km):** Live SVG plot showing how depth shifts the regional expectation (`−0.01271 · log1p(depth)`).
 - **1-Click Fault Zone Presets:** Tohoku, Los Angeles, Santiago, Kathmandu, and Equatorial Atlantic.

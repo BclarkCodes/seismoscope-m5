@@ -38,6 +38,35 @@ export function buildRegionIndex(bundle) {
   return index;
 }
 
+export function haversineKm(lat1, lon1, lat2, lon2) {
+  const toRad = (deg) => (deg * Math.PI) / 180;
+  const R = 6371;
+  const dLat = toRad(lat2 - lat1);
+  const dLon = toRad(lon2 - lon1);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+export function findNearestActiveRegion(bundle, latitude, longitude) {
+  const checked = validateInputs(latitude, longitude, 10);
+  if (!checked.valid) return null;
+  let best = null;
+  let bestDist = Infinity;
+  for (const r of bundle.regions || []) {
+    if (!Number.isFinite(r.n) || r.n < 5) continue;
+    const cLat = r.lat_min + 2.5;
+    const cLon = r.lon_min + 2.5;
+    const dist = haversineKm(checked.latitude, checked.longitude, cLat, cLon);
+    if (dist < bestDist) {
+      bestDist = dist;
+      best = { region: r, centerLat: cLat, centerLon: cLon, distanceKm: Math.round(dist) };
+    }
+  }
+  return best;
+}
+
 export function predictMagnitude(bundle, latitude, longitude, depth, regionIndex = null) {
   const checked = validateInputs(latitude, longitude, depth);
   if (!checked.valid) {

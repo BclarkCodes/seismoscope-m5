@@ -1,4 +1,4 @@
-import { buildRegionIndex, predictMagnitude } from './predictor.js';
+import { buildRegionIndex, findNearestActiveRegion, predictMagnitude } from './predictor.js';
 
 const PRESETS = [
   { id: 'tohoku', label: 'Tohoku, Japan', lat: 38.3, lon: 142.4, depth: 29 },
@@ -18,6 +18,20 @@ let selectedCellRect = null;
 let selectedMarker = null;
 let usgsLayer = null;
 let currentObserved = null;
+let currentAreaLabel = null;
+
+const LOCAL_AREA_FALLBACKS = {
+  'vicksburg': { lat: 32.3526, lon: -90.8779, label: 'Vicksburg, MS, USA' },
+  'jackson': { lat: 32.2988, lon: -90.1848, label: 'Jackson, MS, USA' },
+  'new madrid': { lat: 36.5864, lon: -89.5279, label: 'New Madrid Seismic Zone, MO, USA' },
+  'memphis': { lat: 35.1495, lon: -90.0490, label: 'Memphis, TN, USA' },
+  'san francisco': { lat: 37.7749, lon: -122.4194, label: 'San Francisco, CA, USA' },
+  'seattle': { lat: 47.6062, lon: -122.3321, label: 'Seattle, WA, USA' },
+  'anchorage': { lat: 61.2181, lon: -149.9003, label: 'Anchorage, AK, USA' },
+  'tokyo': { lat: 35.6762, lon: 139.6503, label: 'Tokyo, Japan' },
+  'mexico city': { lat: 19.4326, lon: -99.1332, label: 'Mexico City, Mexico' },
+  'honolulu': { lat: 21.3069, lon: -157.8583, label: 'Honolulu, HI, USA' },
+};
 
 function esc(s) {
   return String(s ?? '')
@@ -195,6 +209,7 @@ function runPrediction(panMap = false) {
 
   const numLat = Number(lat);
   const numLon = Number(lon);
+  renderAreaReport(numLat, numLon, res);
   updateMapHighlight(numLat, numLon, res);
   renderDepthCurve(numLat, numLon, res.depth_used_km);
   if (panMap && map) {
@@ -202,8 +217,116 @@ function runPrediction(panMap = false) {
   }
 }
 
-function selectLocation(lat, lon, depth = null, observed = null, panMap = false) {
+async function renderAreaReport(lat, lon, res) {
+  const box = document.getElementById('areaReportBox');
+  if (!box) return;
+  if (!currentAreaLabel && res.known) {
+    box.style.display = 'none';
+    return;
+  }
+
+  const areaTitle = currentAreaLabel ? esc(currentAreaLabel) : `Selected Coordinates (${lat.toFixed(2)}°, ${lon.toFixed(2)}°)`;
+  let nearestHtml = '';
+  if (!res.known) {
+    const nearest = findNearestActiveRegion(bundle, lat, lon);
+    if (nearest) {
+      const nr = nearest.region;
+      const np = predictMagnitude(bundle, nearest.centerLat, nearest.centerLon, res.depth_used_km, regionIndex);
+      nearestHtml = `<div><strong>Nearest Active M5+ Cell:</strong> ${nearest.distanceKm.toLocaleString()} km away (Cell <span class="mono">${esc(nr.cell)}</span>, ${nr.n.toLocaleString()} events, Max M${nr.max_mag.toFixed(1)}, Expected <strong>M ${np.predicted_magnitude.toFixed(2)}</strong>)</div>`;
+    }
+  }
+
+  box.style.display = 'block';
+  box.innerHTML = `
+    <div class="area-report-title">📍 Area Seismic Report · ${areaTitle}</div>
+    <div><strong>Local 5° Cell Status:</strong> ${res.known ? `Active (${res.region_events.toLocaleString()} historical M5+ events)` : 'Low-seismicity cell (<5 M5+ events since 1950; global baseline M 5.39 applied)'}</div>
+    ${nearestHtml}
+    <div id="areaNearbyUsgs" style="margin-top:4px; color:var(--muted);">Checking recent M2.5+ activity within 500 km...</div>
+  `;
+
+  try {
+    const url = `https://earthquake.usgs.gov/fdsnws/event/1/query?format=geojson&latitude=${encodeURIComponent(lat)}&longitude=${encodeURIComponent(lon)}&maxradiuskm=500&minmagnitude=2.5&limit=5`;
+    const r = await fetch(url, { cache: 'no-store' });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const data = await r.json();
+    const feats = data.features || [];
+    const target = document.getElementById('areaNearbyUsgs');
+    if (!target) return;
+    if (feats.length === 0) {
+      target.innerHTML = '<strong>Recent M2.5+ within 500 km:</strong> None in the latest USGS window.';
+    } else {
+      const items = feats.slice(0, 3).map((f) => {
+        const m = Number(f.properties.mag).toFixed(1);
+        const pl = esc(f.properties.place || 'Nearby');
+        return `M${m} (${pl})`;
+      });
+      target.innerHTML = `<strong>Recent M2.5+ within 500 km:</strong> ${items.join(' · ')}`;
+    }
+  } catch (_) {
+    const target = document.getElementById('areaNearbyUsgs');
+    if (target) target.textContent = 'Recent local USGS M2.5+ check unavailable offline.';
+  }
+}
+
+async function searchArea(query) {
+  const q = String(query || '').trim();
+  const statusEl = document.getElementById('areaSearchStatus');
+  if (!q) {
+    statusEl.textContent = 'Enter a city, state, ZIP code, or country.';
+    return;
+  }
+  statusEl.textContent = `Looking up "${q}"...`;
+  try {
+    const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(q)}`;
+    const r = await fetch(url, { headers: { Accept: 'application/json' } });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const results = await r.json();
+    if (!Array.isArray(results) || results.length === 0) {
+      throw new Error('Location not found');
+    }
+    const hit = results[0];
+    const lat = Number(parseFloat(hit.lat).toFixed(2));
+    const lon = Number(parseFloat(hit.lon).toFixed(2));
+    currentAreaLabel = hit.display_name;
+    statusEl.textContent = `Matched: ${hit.display_name}`;
+    selectLocation(lat, lon, null, null, true, hit.display_name);
+  } catch (err) {
+    const low = q.toLowerCase();
+    const fbKey = Object.keys(LOCAL_AREA_FALLBACKS).find((k) => low.includes(k));
+    if (fbKey) {
+      const fb = LOCAL_AREA_FALLBACKS[fbKey];
+      statusEl.textContent = `Matched (offline index): ${fb.label}`;
+      selectLocation(fb.lat, fb.lon, null, null, true, fb.label);
+      return;
+    }
+    statusEl.textContent = `Could not find "${q}" (${err.message}). Try "City, State" or coordinates.`;
+  }
+}
+
+function useMyLocation() {
+  const statusEl = document.getElementById('areaSearchStatus');
+  if (!navigator.geolocation) {
+    statusEl.textContent = 'Browser geolocation is not available.';
+    return;
+  }
+  statusEl.textContent = 'Requesting your location...';
+  navigator.geolocation.getCurrentPosition(
+    (pos) => {
+      const lat = Number(pos.coords.latitude.toFixed(2));
+      const lon = Number(pos.coords.longitude.toFixed(2));
+      statusEl.textContent = `Using your location (${lat}°, ${lon}°)`;
+      selectLocation(lat, lon, null, null, true, `Your Location (${lat}°, ${lon}°)`);
+    },
+    (err) => {
+      statusEl.textContent = `Location denied/unavailable (${err.message}). Type your city instead.`;
+    },
+    { timeout: 10000 }
+  );
+}
+
+function selectLocation(lat, lon, depth = null, observed = null, panMap = false, areaLabel = null) {
   currentObserved = observed;
+  currentAreaLabel = areaLabel;
   document.getElementById('inLat').value = lat;
   document.getElementById('inLon').value = lon;
   if (depth !== null) {
@@ -335,6 +458,11 @@ async function init() {
   });
 
   document.getElementById('btnRefreshUsgs').addEventListener('click', loadLiveUsgs);
+  document.getElementById('areaSearchForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    searchArea(document.getElementById('inAreaQuery').value);
+  });
+  document.getElementById('btnUseMyLocation').addEventListener('click', useMyLocation);
 
   const first = PRESETS[0];
   selectLocation(first.lat, first.lon, first.depth, null, false);

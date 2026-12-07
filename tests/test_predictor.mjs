@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildRegionIndex, predictMagnitude, validateInputs } from '../js/predictor.js';
+import { buildRegionIndex, findNearestActiveRegion, predictMagnitude, validateInputs } from '../js/predictor.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const bundle = JSON.parse(fs.readFileSync(path.join(__dirname, '../data/model_bundle.json'), 'utf-8'));
@@ -50,4 +50,13 @@ assert.equal(validateInputs(0, -181, 10).valid, false);
 assert.equal(validateInputs('abc', 0, 10).valid, false);
 assert.equal(predictMagnitude(bundle, 91, 0, 10, idx).ok, false);
 
-console.log(`ALL ${presets.length + 6} PREDICTOR TESTS PASSED (598 regions verified against R bundle).`);
+// Area lookup helper: Vicksburg, MS (quiet local cell -> finds nearest active M5+ region)
+const vicksburg = predictMagnitude(bundle, 32.35, -90.88, 10, idx);
+assert.equal(vicksburg.ok, true);
+assert.equal(vicksburg.known, false);
+assert.equal(vicksburg.predicted_magnitude, 5.39);
+const nearest = findNearestActiveRegion(bundle, 32.35, -90.88);
+assert.ok(nearest && nearest.region && nearest.region.n >= 5, 'should find nearest active M5+ cell');
+assert.ok(nearest.distanceKm > 0 && nearest.distanceKm < 5000, 'distance should be positive and finite');
+
+console.log(`ALL ${presets.length + 8} PREDICTOR TESTS PASSED (598 regions verified against R bundle).`);

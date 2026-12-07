@@ -143,6 +143,57 @@ html, body {
 .swatch { width: 14px; height: 10px; border-radius: 2px; display: inline-block; }
 
 .presets { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+.area-search-form {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+}
+.area-search-form input[type="text"] {
+  flex: 1;
+  min-width: 175px;
+  padding: 8px 11px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: #080d18;
+  color: var(--text);
+  font-size: 0.85rem;
+}
+.area-search-form input[type="text"]:focus {
+  outline: none;
+  border-color: var(--amber);
+}
+.area-btn {
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(245, 158, 11, 0.45);
+  background: var(--amber-soft);
+  color: #fcd34d;
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.area-btn:hover { background: rgba(245, 158, 11, 0.25); }
+.area-btn.secondary {
+  border-color: var(--border);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text);
+}
+.area-report {
+  margin-top: 10px;
+  padding: 9px 11px;
+  border-radius: 8px;
+  background: rgba(56, 189, 248, 0.07);
+  border: 1px solid rgba(56, 189, 248, 0.25);
+  font-size: 0.78rem;
+  color: #e2e8f0;
+  line-height: 1.45;
+}
+.area-report-title {
+  font-weight: 800;
+  color: #7dd3fc;
+  margin-bottom: 4px;
+}
 .preset-btn {
   padding: 5px 10px;
   border-radius: 999px;
