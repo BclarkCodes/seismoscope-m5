@@ -1,4 +1,5 @@
-import { buildRegionIndex, findNearestActiveRegion, predictMagnitude } from './predictor.js?v=2';
+import { buildRegionIndex, findNearestActiveRegion, predictMagnitude } from './predictor.js?v=3';
+import { createGoogleSeismicMap, loadGoogleMapsApi } from './gmaps_provider.js?v=3';
 
 const PRESETS = [
   { id: 'tohoku', label: 'Tohoku, Japan', lat: 38.3, lon: 142.4, depth: 29 },
@@ -14,6 +15,7 @@ const USGS_FEED_URL =
 let bundle = null;
 let regionIndex = null;
 let map = null;
+let gmapsDriver = null;
 let selectedCellRect = null;
 let selectedMarker = null;
 let usgsLayer = null;
@@ -49,7 +51,27 @@ function cellColor(meanMag, maxMag) {
   return '#38bdf8';
 }
 
-function initMap() {
+async function initMap() {
+  const urlKey = new URLSearchParams(window.location.search).get('gmaps_key');
+  if (urlKey) localStorage.setItem('seismoscope_gmaps_key', urlKey.trim());
+  const savedKey = (localStorage.getItem('seismoscope_gmaps_key') || '').trim();
+  const modeBtn = document.getElementById('btnGoogleMapsSetup');
+
+  if (savedKey) {
+    try {
+      await loadGoogleMapsApi(savedKey);
+      const mapEl = document.getElementById('seismicMap');
+      mapEl.innerHTML = '';
+      gmapsDriver = await createGoogleSeismicMap(mapEl, bundle, cellColor, (lat, lon) => selectLocation(lat, lon));
+      if (modeBtn) modeBtn.textContent = '🗺️ Google Maps Active';
+      return;
+    } catch (err) {
+      console.warn('Google Maps load failed, falling back to Esri/Leaflet:', err);
+      gmapsDriver = null;
+      if (modeBtn) modeBtn.textContent = '🗺️ Google Maps (Key Error · Fallback)';
+    }
+  }
+
   map = L.map('seismicMap', {
     center: [20, 10],
     zoom: 2,
@@ -145,6 +167,10 @@ function renderDepthCurve(lat, lon, activeDepth) {
 }
 
 function updateMapHighlight(lat, lon, res) {
+  if (gmapsDriver) {
+    gmapsDriver.setHighlight(lat, lon, res);
+    return;
+  }
   if (!map) return;
   if (selectedCellRect) map.removeLayer(selectedCellRect);
   if (selectedMarker) map.removeLayer(selectedMarker);
@@ -212,8 +238,9 @@ function runPrediction(panMap = false) {
   renderAreaReport(numLat, numLon, res);
   updateMapHighlight(numLat, numLon, res);
   renderDepthCurve(numLat, numLon, res.depth_used_km);
-  if (panMap && map) {
-    map.setView([numLat, numLon], Math.max(map.getZoom(), 4), { animate: true });
+  if (panMap) {
+    if (gmapsDriver) gmapsDriver.panTo(numLat, numLon);
+    else if (map) map.setView([numLat, numLon], Math.max(map.getZoom(), 4), { animate: true });
   }
 }
 
@@ -277,6 +304,13 @@ async function searchArea(query) {
   }
   statusEl.textContent = `Looking up "${q}"...`;
   try {
+    if (gmapsDriver) {
+      const hit = await gmapsDriver.geocode(q);
+      currentAreaLabel = hit.label;
+      statusEl.textContent = `Matched (Google): ${hit.label}`;
+      selectLocation(hit.lat, hit.lon, null, null, true, hit.label);
+      return;
+    }
     const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(q)}`;
     const r = await fetch(url, { headers: { Accept: 'application/json' } });
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
@@ -382,6 +416,7 @@ async function loadLiveUsgs() {
     statusEl.textContent = `${feats.length} recent global M5.0+ events`;
     listEl.innerHTML = '';
 
+    if (gmapsDriver) gmapsDriver.clearUsgsMarkers();
     if (usgsLayer) usgsLayer.clearLayers();
 
     feats.forEach((f) => {
@@ -393,7 +428,11 @@ async function loadLiveUsgs() {
       const delta = mag - pred.predicted_magnitude;
       const deltaStr = `${delta >= 0 ? '+' : ''}${delta.toFixed(2)}`;
 
-      if (usgsLayer) {
+      if (gmapsDriver) {
+        gmapsDriver.addUsgsMarker(lat, lon, mag, place, () =>
+          selectLocation(Number(lat.toFixed(2)), Number(lon.toFixed(2)), depth, { mag, place }, true)
+        );
+      } else if (usgsLayer) {
         L.circleMarker([lat, lon], {
           radius: Math.max(4, Math.min(10, (mag - 4.2) * 3)),
           color: '#38bdf8',
@@ -437,7 +476,38 @@ async function init() {
 
   renderPresets();
   renderModelCard();
-  initMap();
+  await initMap();
+
+  const modal = document.getElementById('gmapsModal');
+  const openBtn = document.getElementById('btnGoogleMapsSetup');
+  const closeBtn = document.getElementById('btnCloseGmapsModal');
+  const keyForm = document.getElementById('gmapsKeyForm');
+  const clearBtn = document.getElementById('btnClearGmapsKey');
+  const keyStatus = document.getElementById('gmapsKeyStatus');
+  if (openBtn && modal) {
+    openBtn.addEventListener('click', () => {
+      const saved = localStorage.getItem('seismoscope_gmaps_key') || '';
+      document.getElementById('inGmapsKey').value = saved;
+      if (keyStatus) keyStatus.textContent = saved ? 'Key saved in this browser.' : 'Currently using Esri Dark Gray fallback.';
+      modal.style.display = 'flex';
+    });
+  }
+  if (closeBtn && modal) closeBtn.addEventListener('click', () => { modal.style.display = 'none'; });
+  if (keyForm) {
+    keyForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const k = document.getElementById('inGmapsKey').value.trim();
+      if (!k) return;
+      localStorage.setItem('seismoscope_gmaps_key', k);
+      window.location.reload();
+    });
+  }
+  if (clearBtn) {
+    clearBtn.addEventListener('click', () => {
+      localStorage.removeItem('seismoscope_gmaps_key');
+      window.location.reload();
+    });
+  }
 
   document.getElementById('inDepthSlider').addEventListener('input', (e) => {
     document.getElementById('inDepth').value = e.target.value;

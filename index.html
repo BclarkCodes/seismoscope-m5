@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>SeismoScope M5+ · Global Regional Earthquake Expectation Observatory</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
-  <link rel="stylesheet" href="./css/styles.css?v=2" />
+  <link rel="stylesheet" href="./css/styles.css?v=3" />
 </head>
 <body>
   <header class="topbar">
@@ -18,6 +18,7 @@
         </div>
       </div>
       <div class="nav-actions">
+        <button id="btnGoogleMapsSetup" type="button" class="pill-link">🗺️ Google Maps Mode</button>
         <a class="pill-link" href="#model-card">Model Card &amp; Diagnostics</a>
         <a class="pill-link" href="https://github.com/BclarkCodes/seismoscope-m5" target="_blank" rel="noopener">GitHub Repo</a>
       </div>
@@ -194,7 +195,31 @@
     </footer>
   </main>
 
+  <div id="gmapsModal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.72); backdrop-filter:blur(5px); z-index:2000; align-items:center; justify-content:center; padding:16px;">
+    <div class="card" style="max-width:480px; width:100%;">
+      <div class="card-hdr">
+        <h3 class="card-title">🗺️ Enable Google Maps Platform</h3>
+        <button id="btnCloseGmapsModal" type="button" class="pill-link">✕</button>
+      </div>
+      <p style="font-size:0.82rem; color:#cbd5e1; margin:0 0 10px;">
+        Upgrade to Google Maps Vector Dark Mode, 3D-ready tiles, and Google Geocoding.
+        Get a free <a href="https://mapsplatform.google.com/maps-demo-key?utm_campaign=gmp_git_agentskills_v1" target="_blank" rel="noopener" style="color:#fcd34d;">Maps Demo Key</a> for prototyping or a referrer-restricted key (<code class="mono">https://bclarkcodes.github.io/*</code>) from <a href="https://console.cloud.google.com/google/maps-apis/credentials?utm_campaign=gmp_git_agentskills_v1" target="_blank" rel="noopener" style="color:#7dd3fc;">Google Cloud Console</a>.
+      </p>
+      <p style="font-size:0.74rem; color:var(--muted); margin:0 0 10px;">
+        Note: Production keys may incur Google Cloud billing beyond the monthly free tier. Keys entered here are stored only in your browser&apos;s <code class="mono">localStorage</code>.
+      </p>
+      <form id="gmapsKeyForm" class="area-search-form" style="margin-bottom:8px;">
+        <input id="inGmapsKey" type="password" placeholder="Paste Google Maps API key..." aria-label="Google Maps API Key" />
+        <button type="submit" class="area-btn">Activate Google Maps</button>
+      </form>
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+        <span id="gmapsKeyStatus" class="card-sub"></span>
+        <button id="btnClearGmapsKey" type="button" class="pill-link" style="font-size:0.74rem;">Use Esri Fallback</button>
+      </div>
+    </div>
+  </div>
+
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
-  <script type="module" src="./js/app.js?v=2"></script>
+  <script type="module" src="./js/app.js?v=3"></script>
 </body>
 </html>
